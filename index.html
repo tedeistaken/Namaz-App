@@ -13,14 +13,14 @@
 :root{--bg:#0f2a24;--card:#17392f;--acc:#e0b95a;--tx:#f3efe2;--mut:#9db5ab}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{height:100%;background:#0a1d19}
-body{margin:0;height:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--tx);font-family:-apple-system,system-ui,sans-serif}
+body{margin:0;height:var(--app-h,100dvh);display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--tx);font-family:-apple-system,system-ui,sans-serif}
 .tab{display:none;padding:18px}.tab.on{display:block;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-top:calc(env(safe-area-inset-top) + 28px)}
 h1{font-size:15px;color:var(--mut);font-weight:500;margin:0 0 4px}
 .card{background:var(--card);border-radius:16px;padding:16px;margin:12px 0}
 .big{font-size:44px;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
 .row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #ffffff14;font-size:17px}
 .row:last-child{border:0}.row.cur{color:var(--acc);font-weight:700}
-nav{flex-shrink:0;display:flex;background:#0a1d19;padding-bottom:calc(env(safe-area-inset-bottom) + 6px);border-top:1px solid #ffffff14}
+nav{flex-shrink:0;display:flex;background:#0a1d19;padding-bottom:max(env(safe-area-inset-bottom),14px);border-top:1px solid #ffffff14}
 nav button{flex:1;background:none;border:0;color:var(--mut);padding:12px 0;font-size:12px}
 nav button.on{color:var(--acc)}nav span{display:block;font-size:22px}
 button.b{background:var(--acc);color:#1b1b1b;border:0;border-radius:12px;padding:12px 18px;font-size:16px;font-weight:600}
@@ -232,6 +232,14 @@ async function loadMosques(){
   }finally{mosBusy=false}
 }
 
+/* iOS ana ekran uygulamasında yüksekliği tam ekrana sabitle */
+function fitH(){
+  const sa=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  if(!sa||innerHeight<=innerWidth){document.documentElement.style.removeProperty('--app-h');return}
+  const sh=Math.max(screen.width,screen.height);
+  document.documentElement.style.setProperty('--app-h',Math.max(innerHeight,sh)+'px');
+}
+fitH();['resize','orientationchange','pageshow'].forEach(t=>addEventListener(t,()=>setTimeout(fitH,60)));
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 (async()=>{showCachedMos();await getPos();updBear();loadTimes();loadMosques()})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){getPos().then(()=>{updBear();loadTimes()})}});
