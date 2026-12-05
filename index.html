@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Namaz">
+<meta name="theme-color" content="#0f2a24">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Namaz</title>
+<style>
+:root{--bg:#0f2a24;--card:#17392f;--acc:#e0b95a;--tx:#f3efe2;--mut:#9db5ab}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{height:100%;background:#0a1d19}
+body{margin:0;height:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--tx);font-family:-apple-system,system-ui,sans-serif}
+.tab{display:none;padding:18px}.tab.on{display:block;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-top:calc(env(safe-area-inset-top) + 28px)}
+h1{font-size:15px;color:var(--mut);font-weight:500;margin:0 0 4px}
+.card{background:var(--card);border-radius:16px;padding:16px;margin:12px 0}
+.big{font-size:44px;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
+.row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #ffffff14;font-size:17px}
+.row:last-child{border:0}.row.cur{color:var(--acc);font-weight:700}
+nav{flex-shrink:0;display:flex;background:#0a1d19;padding-bottom:calc(env(safe-area-inset-bottom) + 6px);border-top:1px solid #ffffff14}
+nav button{flex:1;background:none;border:0;color:var(--mut);padding:12px 0;font-size:12px}
+nav button.on{color:var(--acc)}nav span{display:block;font-size:22px}
+button.b{background:var(--acc);color:#1b1b1b;border:0;border-radius:12px;padding:12px 18px;font-size:16px;font-weight:600}
+.cnt{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #ffffff14}
+.cnt:last-child{border:0}
+.cnt .n{font-size:26px;min-width:56px;text-align:center;font-variant-numeric:tabular-nums}
+.cnt button{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;width:44px;height:44px;border-radius:50%;border:0;font-size:24px;background:#ffffff1c;color:var(--tx)}
+.cnt button.p{background:var(--acc);color:#1b1b1b}
+.m{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid #ffffff14}
+.m a{color:var(--acc);text-decoration:none;font-weight:600}
+.mut{color:var(--mut);font-size:14px}
+#dial{width:240px;height:240px;margin:20px auto;border:3px solid var(--acc);border-radius:50%;position:relative}
+#arrow{position:absolute;inset:0;transition:transform .15s}
+#arrow:before{content:"";position:absolute;left:50%;top:10px;margin-left:-14px;border:14px solid transparent;border-bottom:60px solid var(--acc);border-top:0}
+#arrow:after{content:"🕋";position:absolute;left:50%;top:70px;transform:translateX(-50%);font-size:30px}
+</style>
+</head>
+<body>
+<div id="t1" class="tab on">
+  <h1 id="city">Konum alınıyor…</h1>
+  <div class="card"><div class="mut" id="curname">—</div><div class="big" id="left">--:--:--</div><div class="mut" id="nextname"></div></div>
+  <div class="card" id="list"></div>
+</div>
+<div id="t2" class="tab">
+  <h1>Kıble</h1>
+  <div class="card" style="text-align:center">
+    <div id="dial"><div id="arrow"></div></div>
+    <div>Kıble yönü: <b id="bear">--</b>° (kuzeyden)</div>
+    <p class="mut" id="cmsg">Telefonu yatay tut. Ok yukarıyı gösterince kıbleye dönüksün.</p>
+    <button class="b" id="cbtn">Pusulayı başlat</button>
+  </div>
+</div>
+<div id="t3" class="tab">
+  <h1>Kaza namazları</h1>
+  <div class="card" id="kaza"></div>
+  <div class="mut">Toplam: <b id="tot">0</b></div>
+</div>
+<div id="t4" class="tab">
+  <h1>En yakın camiler</h1>
+  <div class="card" id="mos"><div class="mut">Yükleniyor…</div></div>
+</div>
+<nav>
+  <button class="on" data-t="t1"><span>🕌</span>Vakitler</button>
+  <button data-t="t2"><span>🧭</span>Kıble</button>
+  <button data-t="t3"><span>🔢</span>Kaza</button>
+  <button data-t="t4"><span>📍</span>Cami</button>
+</nav>
+<script>
+const $=s=>document.querySelector(s);
+const ls={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button,.tab').forEach(e=>e.classList.remove('on'));
+  b.classList.add('on');$('#'+b.dataset.t).classList.add('on');
+  if(b.dataset.t==='t4'&&!mosDone)loadMosques();
+});
+
+/* ---------- Konum ---------- */
+let pos=ls.get('pos',null),lastErr=0;
+async function retryPos(){
+  $('#city').textContent='Konum alınıyor…';
+  await getPos();updBear();await loadTimes();
+}
+function getPos(){return new Promise(res=>{
+  if(!navigator.geolocation){res(pos);return}
+  navigator.geolocation.getCurrentPosition(p=>{pos={lat:p.coords.latitude,lon:p.coords.longitude};lastErr=0;ls.set('pos',pos);res(pos)},e=>{lastErr=e.code;res(pos)},{enableHighAccuracy:false,timeout:20000,maximumAge:600000});
+})}
+
+/* ---------- Vakitler ---------- */
+const NAMES=[['Fajr','İmsak'],['Sunrise','Güneş'],['Dhuhr','Öğle'],['Asr','İkindi'],['Maghrib','Akşam'],['Isha','Yatsı']];
+let times=null,tomorrowFajr=null;
+const pad=n=>String(n).padStart(2,'0');
+const dstr=d=>pad(d.getDate())+'-'+pad(d.getMonth()+1)+'-'+d.getFullYear();
+async function fetchDay(d){
+  const key='tm_'+dstr(d)+'_'+pos.lat.toFixed(1)+'_'+pos.lon.toFixed(1);
+  const c=ls.get(key,null);if(c)return c;
+  const r=await fetch(`https://api.aladhan.com/v1/timings/${dstr(d)}?latitude=${pos.lat}&longitude=${pos.lon}&method=13`);
+  const j=await r.json();const t=j.data.timings;ls.set(key,t);return t;
+}
+function at(d,hhmm){const [h,m]=hhmm.slice(0,5).split(':').map(Number);const x=new Date(d);x.setHours(h,m,0,0);return x}
+async function loadTimes(){
+  if(!pos){
+    const why=lastErr===1?'Konum izni verilmemiş. Safari ayarlarından Konum: İzin Ver yapıp sayfayı yenile.':lastErr===3?'Konum zaman aşımına uğradı.':'Konum alınamadı.';
+    $('#city').innerHTML=why+'<br><br><button class="b" onclick="retryPos()">Konumu tekrar dene</button>';
+    return}
+  $('#city').textContent=new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long'});
+  try{
+    const now=new Date(),tm=new Date(now.getTime()+864e5);
+    times=await fetchDay(now);const t2=await fetchDay(tm);tomorrowFajr=at(tm,t2.Fajr);
+    render();
+  }catch(e){$('#city').textContent='Vakitler alınamadı (internet?)'}
+}
+function render(){
+  if(!times)return;const now=new Date();
+  const pts=NAMES.map(([k,n])=>({n,d:at(now,times[k]),s:times[k].slice(0,5)}));
+  let cur=-1;pts.forEach((p,i)=>{if(now>=p.d)cur=i});
+  const nxt=cur+1<pts.length?pts[cur+1].d:tomorrowFajr;
+  const nn=cur+1<pts.length?pts[cur+1].n:'İmsak';
+  $('#curname').textContent='Şu an: '+(cur>=0?pts[cur].n:'Yatsı');
+  const diff=Math.max(0,Math.floor((nxt-now)/1000));
+  $('#left').textContent=pad(Math.floor(diff/3600))+':'+pad(Math.floor(diff%3600/60))+':'+pad(diff%60);
+  $('#nextname').textContent=nn+' vaktine kalan süre';
+  $('#list').innerHTML=pts.map((p,i)=>`<div class="row ${i===cur?'cur':''}"><span>${p.n}</span><span>${p.s}</span></div>`).join('');
+}
+setInterval(render,1000);
+
+/* ---------- Kıble ---------- */
+function bearing(lat,lon){
+  const r=Math.PI/180,kl=21.4225*r,ko=39.8262*r,l=lat*r,dl=ko-lon*r;
+  const y=Math.sin(dl)*Math.cos(kl),x=Math.cos(l)*Math.sin(kl)-Math.sin(l)*Math.cos(kl)*Math.cos(dl);
+  return (Math.atan2(y,x)/r+360)%360;
+}
+let qb=null;
+function updBear(){if(pos){qb=bearing(pos.lat,pos.lon);$('#bear').textContent=qb.toFixed(0);$('#arrow').style.transform=`rotate(${qb}deg)`}}
+$('#cbtn').onclick=async()=>{
+  if(!pos)await getPos();updBear();
+  try{
+    if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){
+      const p=await DeviceOrientationEvent.requestPermission();
+      if(p!=='granted'){$('#cmsg').textContent='Pusula izni verilmedi.';return}
+    }
+    window.addEventListener('deviceorientation',e=>{
+      let h=e.webkitCompassHeading;
+      if(h==null&&e.alpha!=null)h=360-e.alpha;
+      if(h==null||qb==null)return;
+      $('#arrow').style.transform=`rotate(${qb-h}deg)`;
+    },true);
+    $('#cmsg').textContent='Ok yukarı bakınca kıbleye dönüksün. Metal/mıknatıstan uzak tut.';
+    $('#cbtn').style.display='none';
+  }catch(e){$('#cmsg').textContent='Pusula bu cihazda çalışmadı.'}
+};
+
+/* ---------- Kaza ---------- */
+const KZ=['Sabah','Öğle','İkindi','Akşam','Yatsı','Vitir'];
+let kz=ls.get('kaza',KZ.map(()=>0));
+function upd(){
+  kz.forEach((v,i)=>{$('#n'+i).textContent=v});
+  $('#tot').textContent=kz.reduce((a,b)=>a+b,0);
+}
+function drawKz(){
+  $('#kaza').innerHTML=KZ.map((n,i)=>`<div class="cnt"><span>${n}</span><span style="display:flex;align-items:center;gap:10px"><button data-i="${i}" data-d="-1">−</button><span class="n" id="n${i}">0</span><button class="p" data-i="${i}" data-d="1">+</button></span></div>`).join('');
+  upd();
+}
+function ch(i,d){kz[i]=Math.max(0,kz[i]+d);ls.set('kaza',kz);upd()}
+/* basılı tutunca hızlı artır/azalt */
+let hT=null,hI=null,hStep=0;
+function stopHold(){clearTimeout(hT);clearInterval(hI);hT=hI=null}
+$('#kaza').addEventListener('pointerdown',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  e.preventDefault();stopHold();
+  const i=+b.dataset.i,d=+b.dataset.d;hStep=0;
+  ch(i,d);
+  hT=setTimeout(()=>{
+    hI=setInterval(()=>{hStep++;ch(i,d*(hStep>25?10:hStep>12?5:1))},90);
+  },400);
+});
+['pointerup','pointercancel','pointerleave'].forEach(t=>window.addEventListener(t,stopHold));
+$('#kaza').addEventListener('contextmenu',e=>e.preventDefault());
+drawKz();
+
+/* ---------- Cami ---------- */
+let mosDone=false;
+const dist=(a,b,c,d)=>{const r=Math.PI/180,x=(c-a)*r,y=(d-b)*r*Math.cos((a+c)/2*r);return Math.sqrt(x*x+y*y)*6371000};
+async function loadMosques(){
+  const box=$('#mos');
+  if(!pos)await getPos();
+  if(!pos){box.innerHTML='<div class="mut">Konum izni gerekli.</div>';return}
+  const q=`[out:json][timeout:20];nwr(around:3000,${pos.lat},${pos.lon})[amenity=place_of_worship][religion=muslim];out center 40;`;
+  const hosts=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+  for(const h of hosts){
+    try{
+      const r=await fetch(h,{method:'POST',body:'data='+encodeURIComponent(q)});
+      const j=await r.json();
+      const list=j.elements.map(e=>{const la=e.lat??e.center?.lat,lo=e.lon??e.center?.lon;return{n:e.tags?.name||'Camii',la,lo,d:dist(pos.lat,pos.lon,la,lo)}}).filter(x=>x.la).sort((a,b)=>a.d-b.d).slice(0,6);
+      mosDone=true;
+      box.innerHTML=list.length?list.map(m=>`<div class="m"><div><div>${m.n}</div><div class="mut">${m.d<1000?Math.round(m.d)+' m':(m.d/1000).toFixed(1)+' km'}</div></div><a href="https://www.google.com/maps/dir/?api=1&destination=${m.la},${m.lo}&travelmode=walking">Yol tarifi</a></div>`).join(''):'<div class="mut">3 km içinde kayıtlı cami bulunamadı.</div>';
+      return;
+    }catch(e){}
+  }
+  box.innerHTML='<div class="mut">Camiler alınamadı.</div><br><button class="b" onclick="loadMosques()">Tekrar dene</button>';
+}
+
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+(async()=>{await getPos();updBear();loadTimes()})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){getPos().then(()=>{updBear();loadTimes()})}});
+</script>
+</body>
+</html>
