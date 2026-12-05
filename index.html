@@ -187,11 +187,15 @@ async function loadMosques(){
   const box=$('#mos');
   if(!pos)await getPos();
   if(!pos){box.innerHTML='<div class="mut">Konum izni gerekli.</div>';return}
-  const q=`[out:json][timeout:20];nwr(around:3000,${pos.lat},${pos.lon})[amenity=place_of_worship][religion=muslim];out center 40;`;
-  const hosts=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+  box.innerHTML='<div class="mut">Yükleniyor…</div>';
+  const q=`[out:json][timeout:15];(node[amenity=place_of_worship][religion=muslim](around:2500,${pos.lat},${pos.lon});way[amenity=place_of_worship][religion=muslim](around:2500,${pos.lat},${pos.lon}););out center 30;`;
+  const hosts=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
   for(const h of hosts){
     try{
-      const r=await fetch(h,{method:'POST',body:'data='+encodeURIComponent(q)});
+      const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),12000);
+      const r=await fetch(h,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ac.signal});
+      clearTimeout(tm);
+      if(!r.ok)throw new Error('http '+r.status);
       const j=await r.json();
       const list=j.elements.map(e=>{const la=e.lat??e.center?.lat,lo=e.lon??e.center?.lon;return{n:e.tags?.name||'Camii',la,lo,d:dist(pos.lat,pos.lon,la,lo)}}).filter(x=>x.la).sort((a,b)=>a.d-b.d).slice(0,6);
       mosDone=true;
