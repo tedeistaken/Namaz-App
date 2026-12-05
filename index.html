@@ -181,33 +181,59 @@ $('#kaza').addEventListener('contextmenu',e=>e.preventDefault());
 drawKz();
 
 /* ---------- Cami ---------- */
-let mosDone=false;
+let mosDone=false,mosBusy=false;
 const dist=(a,b,c,d)=>{const r=Math.PI/180,x=(c-a)*r,y=(d-b)*r*Math.cos((a+c)/2*r);return Math.sqrt(x*x+y*y)*6371000};
-async function loadMosques(){
-  const box=$('#mos');
-  if(!pos)await getPos();
-  if(!pos){box.innerHTML='<div class="mut">Konum izni gerekli.</div>';return}
-  box.innerHTML='<div class="mut">Yükleniyor…</div>';
-  const q=`[out:json][timeout:15];(node[amenity=place_of_worship][religion=muslim](around:2500,${pos.lat},${pos.lon});way[amenity=place_of_worship][religion=muslim](around:2500,${pos.lat},${pos.lon}););out center 30;`;
-  const hosts=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-  for(const h of hosts){
+const fmtD=d=>d<1000?Math.round(d)+' m':(d/1000).toFixed(1)+' km';
+const MOSHOSTS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+function top3(raw){
+  return raw.map(m=>({...m,d:dist(pos.lat,pos.lon,m.la,m.lo)})).sort((a,b)=>a.d-b.d).slice(0,3);
+}
+function drawMos(list,loading){
+  const g=pos?`https://www.google.com/maps/search/camii/@${pos.lat},${pos.lon},16z`:'https://www.google.com/maps/search/camii/';
+  let h=list.map(m=>`<div class="m"><div><div>${m.n}</div><div class="mut">${fmtD(m.d)}</div></div><a href="https://www.google.com/maps/dir/?api=1&destination=${m.la},${m.lo}&travelmode=walking">Yol tarifi</a></div>`).join('');
+  if(!list.length)h+=`<div class="mut" style="padding:8px 0">${loading?'Yakın camiler aranıyor…':'Liste şu an alınamadı.'}</div>`;
+  h+=`<div class="m"><div class="mut">Google Haritalar'da yakın camiler</div><a href="${g}">Aç</a></div>`;
+  if(!loading&&!list.length)h+='<div style="padding-top:10px"><button class="b" onclick="loadMosques()">Tekrar dene</button></div>';
+  $('#mos').innerHTML=h;
+}
+function showCachedMos(){
+  const c=ls.get('mos',null);
+  if(c&&pos&&dist(c.lat,c.lon,pos.lat,pos.lon)<1500&&c.raw&&c.raw.length){drawMos(top3(c.raw),false);return true}
+  return false;
+}
+function fetchMos(R){
+  const q=`[out:json][timeout:10];(node[amenity=place_of_worship][religion=muslim](around:${R},${pos.lat},${pos.lon});way[amenity=place_of_worship][religion=muslim](around:${R},${pos.lat},${pos.lon}););out center 40;`;
+  return Promise.any(MOSHOSTS.map(async h=>{
+    const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),9000);
     try{
-      const ac=new AbortController();const tm=setTimeout(()=>ac.abort(),12000);
       const r=await fetch(h,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'data='+encodeURIComponent(q),signal:ac.signal});
-      clearTimeout(tm);
-      if(!r.ok)throw new Error('http '+r.status);
+      if(!r.ok)throw new Error('http');
       const j=await r.json();
-      const list=j.elements.map(e=>{const la=e.lat??e.center?.lat,lo=e.lon??e.center?.lon;return{n:e.tags?.name||'Camii',la,lo,d:dist(pos.lat,pos.lon,la,lo)}}).filter(x=>x.la).sort((a,b)=>a.d-b.d).slice(0,6);
-      mosDone=true;
-      box.innerHTML=list.length?list.map(m=>`<div class="m"><div><div>${m.n}</div><div class="mut">${m.d<1000?Math.round(m.d)+' m':(m.d/1000).toFixed(1)+' km'}</div></div><a href="https://www.google.com/maps/dir/?api=1&destination=${m.la},${m.lo}&travelmode=walking">Yol tarifi</a></div>`).join(''):'<div class="mut">3 km içinde kayıtlı cami bulunamadı.</div>';
-      return;
-    }catch(e){}
-  }
-  box.innerHTML='<div class="mut">Camiler alınamadı.</div><br><button class="b" onclick="loadMosques()">Tekrar dene</button>';
+      return j.elements.map(e=>({n:e.tags?.name||'Camii',la:e.lat??e.center?.lat,lo:e.lon??e.center?.lon})).filter(x=>x.la!=null);
+    }finally{clearTimeout(tm)}
+  }));
+}
+async function loadMosques(){
+  if(mosBusy)return;mosBusy=true;
+  try{
+    if(!pos)await getPos();
+    if(!pos){$('#mos').innerHTML='<div class="mut">Konum izni gerekli.</div>';return}
+    const had=showCachedMos();
+    if(!had)drawMos([],true);
+    for(const R of [1200,3500]){
+      let raw;
+      try{raw=await fetchMos(R)}catch(e){raw=null}
+      if(raw&&raw.length){
+        ls.set('mos',{lat:pos.lat,lon:pos.lon,raw:raw.slice(0,60)});
+        drawMos(top3(raw),false);mosDone=true;return;
+      }
+    }
+    if(!had)drawMos([],false);
+  }finally{mosBusy=false}
 }
 
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-(async()=>{await getPos();updBear();loadTimes()})();
+(async()=>{showCachedMos();await getPos();updBear();loadTimes();loadMosques()})();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){getPos().then(()=>{updBear();loadTimes()})}});
 </script>
 </body>
