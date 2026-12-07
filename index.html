@@ -288,11 +288,6 @@ function render(){
 
 function burst(b){
   const rg=document.createElement('span');rg.className='rg';b.appendChild(rg);setTimeout(()=>rg.remove(),600);
-  for(let k=0;k<10;k++){
-    const a=k*36*Math.PI/180,r=k%2?30:38,sp=document.createElement('span');
-    sp.className='sp'+(k%2?' b':'');sp.style.setProperty('--x',Math.cos(a)*r+'px');sp.style.setProperty('--y',Math.sin(a)*r+'px');
-    b.appendChild(sp);setTimeout(()=>sp.remove(),700);
-  }
 }
 $('#list').addEventListener('animationend',e=>{if(e.target.classList&&e.target.classList.contains('tk'))e.target.classList.remove('pop','shake')});
 $('#list').addEventListener('click',e=>{
