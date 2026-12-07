@@ -61,6 +61,13 @@ h1{font-size:15px;color:var(--mut);font-weight:500;margin:0 0 4px;text-align:cen
 .tdl{font-size:13px;color:var(--mut);margin-top:7px}
 .sk-meta{font-size:13px;color:var(--mut);margin-top:10px}
 .hadis{font-size:12.5px;color:var(--mut);font-style:italic;margin:16px 6px 4px;line-height:1.5}
+.swrow{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0 2px;font-size:14px;color:var(--mut)}
+.sw{width:46px;height:28px;border-radius:14px;background:#ffffff26;border:0;position:relative;padding:0;transition:background .25s;touch-action:manipulation}
+.sw:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#f3efe2;transition:transform .25s,background .25s}
+.sw[aria-checked=true]{background:var(--acc)}
+.sw[aria-checked=true]:after{transform:translateX(18px);background:#1b1b1b}
+#t1.noseri .row{display:flex;justify-content:space-between;max-width:300px;padding:10px 0}
+#t1.noseri .rk,#t1.noseri .streak,#t1.noseri .hadis,#t1.noseri #dnote{display:none}
 #toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#0a1d19;border:1px solid #ffffff22;color:var(--tx);padding:11px 16px;border-radius:14px;font-size:14px;max-width:86vw;opacity:0;pointer-events:none;transition:.3s;z-index:9;text-align:center}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 nav{flex-shrink:0;display:flex;background:#0a1d19;padding-bottom:max(env(safe-area-inset-bottom),14px);border-top:1px solid #ffffff14}
@@ -96,6 +103,7 @@ nav button.on{color:var(--acc)}nav span{display:block;font-size:22px}
 <body>
 <div id="t1" class="tab on">
   <h1 id="city">Konum alınıyor…</h1>
+  <div class="swrow"><span id="swl">Namaz serisi</span><button class="sw" id="sw" role="switch" aria-checked="true" aria-label="Namaz serisi"></button></div>
   <div class="note" id="dnote"></div>
   <div class="card"><div class="mut" id="curname">—</div><div class="big" id="left">--:--:--</div><div class="mut" id="nextname"></div><div class="kr" id="kerahat"></div></div>
   <div class="card" id="list"></div>
@@ -213,6 +221,10 @@ async function loadTimes(){
 
 /* ---- namaz serisi ---- */
 let S=ls.get('seri',null);
+let SERI=ls.get('seriAcik',true)!==false;
+function applySeri(){$('#t1').classList.toggle('noseri',!SERI);$('#sw').setAttribute('aria-checked',SERI?'true':'false')}
+applySeri();
+$('#sw').onclick=()=>{SERI=!SERI;ls.set('seriAcik',SERI);applySeri();toast(SERI?'Namaz serisi açıldı':'Namaz serisi kapatıldı · arka planda takip sürer')};
 const saveS=()=>ls.set('seri',S);
 let shownStreak=null,toastT;
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),3200)}
@@ -242,7 +254,7 @@ function render(){
   }
   const {D,dk,T,nf}=DAY;
   const res=evaluate(D);
-  if(res.length){
+  if(res.length&&SERI){
     if(res[res.length-1])toast('🔥 Seri '+S.streak+' gün oldu! Allah kabul etsin.');
     else toast('Dünün bir vakti eksik kaldı, seri sıfırlandı. Bismillah, yeniden başlıyoruz.');
   }
